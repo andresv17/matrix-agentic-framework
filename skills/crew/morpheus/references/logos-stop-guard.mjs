@@ -93,8 +93,9 @@ if (['neo', 'source', 'gemini'].includes(turno)) {
 
   const isTerminalNotice = /^\[(TIMEOUT|LOGOS STOPPED)\]/m.test(lastMsg);
   const noteIdx = plainMsg.indexOf('┌─ Note');
+  const closeBoxIdx = plainMsg.search(/└─{10,}┘/);
   const nextStepIdx = plainMsg.search(/RECOMMENDED NEXT STEP:/i);
-  const hasBanner = noteIdx !== -1;
+  const hasBanner = noteIdx !== -1 && closeBoxIdx > noteIdx;
   const hasEnvelope =
     /FROM:\s*Morpheus/i.test(plainMsg) &&
     /TO:\s*Neo/i.test(plainMsg) &&
