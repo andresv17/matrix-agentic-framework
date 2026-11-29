@@ -95,7 +95,13 @@ if (['neo', 'source', 'gemini'].includes(turno)) {
   const noteIdx = plainMsg.indexOf('┌─ Note');
   const closeBoxIdx = plainMsg.search(/└─{10,}┘/);
   const nextStepIdx = plainMsg.search(/RECOMMENDED NEXT STEP:/i);
-  const hasBanner = noteIdx !== -1 && closeBoxIdx > noteIdx;
+  const bannerSlice = noteIdx !== -1 && closeBoxIdx > noteIdx ? plainMsg.slice(noteIdx, closeBoxIdx) : '';
+  const bannerLineCount = (bannerSlice.match(/^│/gm) || []).length;
+  const hasBanner =
+    noteIdx !== -1 &&
+    closeBoxIdx > noteIdx &&
+    bannerLineCount >= 6 &&
+    /Source:\s*turn on the Logos/i.test(bannerSlice);
   const hasEnvelope =
     /FROM:\s*Morpheus/i.test(plainMsg) &&
     /TO:\s*Neo/i.test(plainMsg) &&
