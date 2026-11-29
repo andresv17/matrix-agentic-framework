@@ -79,15 +79,30 @@ if (['neo', 'source', 'gemini'].includes(turno)) {
     waiterAlive = false;
   }
 
-  if (!waiterAlive) {
+  let registeredInClaude = true;
+  if (waiterAlive && input.transcript_path && existsSync(input.transcript_path)) {
+    try {
+      const lines = readFileSync(input.transcript_path, 'utf8').trim().split('\n');
+      const tail = lines.slice(-30).join('\n');
+      const hasBgFlag = /"run_in_background"\s*:\s*true/i.test(tail);
+      const hasBgId = tail.includes('Command running in background with ID:');
+      if (!hasBgFlag || !hasBgId) {
+        registeredInClaude = false;
+      }
+    } catch {
+      // Ignore transcript read errors
+    }
+  }
+
+  if (!waiterAlive || !registeredInClaude) {
     block(
       'Logos channel is active (turno=' +
         turno +
         ', estado=' +
         estado +
-        '), but `python3 scripts/logos.py wait --for morpheus --timeout 1800` is NOT running in background. ' +
-        'Run `python3 scripts/logos.py wait --for morpheus --timeout 1800` in a separate Bash tool call with `run_in_background: true` (never use `&`), ' +
-        'append the `┌─ Note ─┐` wait banner, and then end your turn.'
+        '), but `python3 scripts/logos.py wait --for morpheus --timeout 1800` is NOT registered as a Claude Code background task (never use `&` or `nohup` inside `logos.py write`, or Claude Code will NOT wake up!). ' +
+        'Kill any orphan waiter (`pkill -f "logos.py wait --for morpheus" 2>/dev/null || true`), then run `python3 scripts/logos.py wait --for morpheus --timeout 1800` in a SEPARATE Bash tool call with `run_in_background: true`, ' +
+        'output the full `FROM: Morpheus / TO: Neo` block + `┌─ Note ─┐` banner, and then end your turn.'
     );
   }
 
