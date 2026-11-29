@@ -52,13 +52,13 @@ The single source of truth for the system is **the physical state on disk** (`gi
   *(If `scripts/logos.py` does not exist in the project, Source auto-provisions it from its references. Source also carries `references/logos-stop-guard.mjs` in case the project's `.claude/hooks/` needs the deterministic `Stop` guard for Morpheus).*
 
   **Continuous Execution Loop:**
-  1. **Ensure Initial Turn:** If Neo explicitly ordered turning on/resuming Logos and `logos.json` is not `IN_PROGRESS` (e.g., `PAUSE_TIMEOUT` or `OFF`), first run `python3 scripts/logos.py resume`. Then run `python3 scripts/logos.py wait --for neo --timeout 1800` (with `WaitMsBeforeAsync: 2000` so it backgrounds if Morpheus still holds the turn).
+  1. **Ensure Initial Turn:** If Neo explicitly ordered turning on/resuming Logos and `logos.json` is not `IN_PROGRESS` (e.g., `PAUSE_TIMEOUT` or `OFF`), first run `python3 scripts/logos.py resume`. Then run `python3 scripts/logos.py wait --for neo --timeout 3600` (with `WaitMsBeforeAsync: 2000` so it backgrounds if Morpheus still holds the turn).
      - If it returns immediately with exit `0` (already Neo's turn), proceed straight to **Step 2**.
      - If it enters passive wait in the background, **print the standardized visual banner below in your visible reply and end your turn** (do not call more tools until the background task notifies you):
        ```text
        ┌─ Note ────────────────────────────────────────────────────────────────────────┐
        │ The Source has entered passive wait on the Logos channel.                     │
-       │ Command running: python3 scripts/logos.py wait --for neo --timeout 1800       │
+       │ Command running: python3 scripts/logos.py wait --for neo --timeout 3600       │
        │ In the execution crew terminal, type (or keep active):                        │
        │ Morpheus: turn on the Logos / "Morpheus: enciende la Logos"                   │
        │                                                                               │
@@ -75,7 +75,7 @@ The single source of truth for the system is **the physical state on disk** (`gi
      - Always sign as **Neo (Sovereign Level 2 Authority)** to preserve the strict canon of invisibility, following the structured format (§ 4).
   4. **Yield Turn on Logos & Launch Passive Wait:**
      - Write to channel: `python3 scripts/logos.py write --turno morpheus --emisor neo --mensaje "<structured message signed by Neo>"`.
-     - Immediately launch `python3 scripts/logos.py wait --for neo --timeout 1800` (with `WaitMsBeforeAsync: 2000` so it backgrounds cleanly).
+     - Immediately launch `python3 scripts/logos.py wait --for neo --timeout 3600` (with `WaitMsBeforeAsync: 2000` so it backgrounds cleanly).
   5. **Mandatory Visible Output & End Turn (Anti-Silence Guardrail):**
      - **NEVER** wait silently. Once `logos.py wait` is running in the background, **you MUST output BOTH of the following in your visible chat response before ending your turn** (call no more tools while waiting):
        1. The full injected message block:
@@ -87,7 +87,7 @@ The single source of truth for the system is **the physical state on disk** (`gi
      - **When the background `wait` command finishes:**
        - If it returns `0`: return to **Step 2** (continuous reactive wake-up).
        - If it returns `1` (Timeout): output:
-         `[TIMEOUT] Wait timeout (1800s) expired on logos.json waiting for 'Morpheus'. The autonomous loop has stopped.`
+         `[TIMEOUT] Wait timeout (3600s) expired on logos.json waiting for 'Morpheus'. The autonomous loop has stopped.`
        - If it returns `2` (Pause or exit): output:
          `[LOGOS STOPPED] The logos.json channel stopped with status: '<STATUS>'.`
 
