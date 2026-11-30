@@ -83,12 +83,37 @@ if (['neo', 'source', 'gemini'].includes(turno)) {
   if (waiterAlive && input.transcript_path && existsSync(input.transcript_path)) {
     try {
       const lines = readFileSync(input.transcript_path, 'utf8').trim().split('\n');
-      const tail = lines.slice(-30).join('\n');
-      const hasBgFlag = /"run_in_background"\s*:\s*true/i.test(tail);
-      const hasBgId = tail.includes('Command running in background with ID:');
-      if (!hasBgFlag || !hasBgId) {
-        registeredInClaude = false;
+      const launchedWaitIds = new Set();
+      const completedWaitIds = new Set();
+      for (const line of lines) {
+        if (!line) continue;
+        if (line.includes('logos.py wait') && line.includes('"run_in_background":true')) {
+          try {
+            const obj = JSON.parse(line);
+            const items = obj?.message?.content;
+            if (Array.isArray(items)) {
+              for (const item of items) {
+                if (
+                  item?.type === 'tool_use' &&
+                  item?.name === 'Bash' &&
+                  item?.input?.run_in_background === true &&
+                  String(item?.input?.command || '').includes('logos.py wait') &&
+                  item?.id
+                ) {
+                  launchedWaitIds.add(item.id);
+                }
+              }
+            }
+          } catch {
+            // Ignore malformed line
+          }
+        }
+        const notifMatch = line.match(/<tool-use-id>([^<]+)<\/tool-use-id>/);
+        if (notifMatch && line.includes('<task-notification>')) {
+          completedWaitIds.add(notifMatch[1]);
+        }
       }
+      registeredInClaude = [...launchedWaitIds].some((id) => !completedWaitIds.has(id));
     } catch {
       // Ignore transcript read errors
     }
