@@ -25,22 +25,17 @@ if (input.stop_hook_active) {
 
 const cwd = input.cwd || process.cwd();
 const logosPath = join(cwd, 'logos.json');
-if (!existsSync(logosPath)) {
-  process.exit(0);
-}
-
-let logos;
-try {
-  logos = JSON.parse(readFileSync(logosPath, 'utf8'));
-} catch {
-  process.exit(0);
+let logos = {};
+if (existsSync(logosPath)) {
+  try {
+    logos = JSON.parse(readFileSync(logosPath, 'utf8'));
+  } catch {
+    logos = {};
+  }
 }
 
 const estado = String(logos.estado || '').toUpperCase();
-if (!['IN_PROGRESS', 'EN_PROGRESO'].includes(estado)) {
-  process.exit(0);
-}
-
+const logosActive = ['IN_PROGRESS', 'EN_PROGRESO'].includes(estado);
 const turno = String(logos.turno || '').toLowerCase();
 const lastMsg = String(input.last_assistant_message || '');
 const plainMsg = lastMsg.replace(/[*_`]/g, '');
@@ -65,6 +60,58 @@ const block = (reason) => {
   process.stdout.write(JSON.stringify({ decision: 'block', reason }));
   process.exit(0);
 };
+
+const isWaitingOnSubagent = () => {
+  if (/waiting for \d+ background agent/i.test(plainMsg)) return true;
+  if (!input.transcript_path || !existsSync(input.transcript_path)) return false;
+  try {
+    const transcript = readFileSync(input.transcript_path, 'utf8');
+    const launched = new Set();
+    const completed = new Set();
+    for (const m of transcript.matchAll(/agentId["\s:=]+([a-f0-9]{10,})/g)) {
+      launched.add(m[1]);
+    }
+    for (const m of transcript.matchAll(/(?:from=|task-id>)["']?([a-f0-9]{10,})/g)) {
+      completed.add(m[1]);
+    }
+    for (const id of launched) {
+      if (!completed.has(id)) return true;
+    }
+    const lines = transcript.trim().split('\n');
+    for (let i = lines.length - 1; i >= 0 && i >= lines.length - 40; i--) {
+      const line = lines[i];
+      if (line.includes('Async agent launched successfully') || line.includes('"name":"Agent"')) {
+        return true;
+      }
+      if (i < lines.length - 2 && line.includes('"stop_reason":"end_turn"')) {
+        break;
+      }
+    }
+  } catch {
+    // Ignore transcript read errors
+  }
+  return false;
+};
+
+// Manual Mode (Logos inactive): enforce §4 canonical envelope on final replies to Neo.
+if (!logosActive) {
+  const isSpecialNotice = /(LOGOS CHANNEL OFFLINE|HARDLINE COMPLETE)/i.test(plainMsg);
+  if (!isSpecialNotice && !isWaitingOnSubagent()) {
+    const hasManualEnvelope =
+      /FROM:\s*Morpheus/i.test(plainMsg) &&
+      /TO:\s*Neo/i.test(plainMsg) &&
+      /STATUS:/i.test(plainMsg) &&
+      /DETAILS:/i.test(plainMsg) &&
+      /RECOMMENDED NEXT STEP:/i.test(plainMsg);
+    if (!hasManualEnvelope) {
+      block(
+        'In Manual Mode, your final response to Neo MUST use the exact §4 canonical envelope (`FROM: Morpheus` / `TO: Neo` / `STATUS:` / `DETAILS:` / `RECOMMENDED NEXT STEP:`). ' +
+          'Re-output your complete response using that structure (plain text, NO Logos `┌─ Note ─┐` banner).'
+      );
+    }
+  }
+  process.exit(0);
+}
 
 // Case 1: Morpheus yielded turn to Neo/Source, but forgot to launch `wait --for morpheus` in background.
 if (['neo', 'source', 'gemini'].includes(turno)) {
@@ -173,44 +220,7 @@ if (['morpheus', 'claude'].includes(turno)) {
     );
   }
 
-  let waitingOnSubagent = /waiting for \d+ background agent/i.test(plainMsg);
-  if (!waitingOnSubagent && input.transcript_path && existsSync(input.transcript_path)) {
-    try {
-      const transcript = readFileSync(input.transcript_path, 'utf8');
-      const launched = new Set();
-      const completed = new Set();
-      for (const m of transcript.matchAll(/agentId["\s:=]+([a-f0-9]{10,})/g)) {
-        launched.add(m[1]);
-      }
-      for (const m of transcript.matchAll(/(?:from=|task-id>)["']?([a-f0-9]{10,})/g)) {
-        completed.add(m[1]);
-      }
-      for (const id of launched) {
-        if (!completed.has(id)) {
-          waitingOnSubagent = true;
-          break;
-        }
-      }
-
-      if (!waitingOnSubagent) {
-        const lines = transcript.trim().split('\n');
-        for (let i = lines.length - 1; i >= 0 && i >= lines.length - 40; i--) {
-          const line = lines[i];
-          if (line.includes('Async agent launched successfully') || line.includes('"name":"Agent"')) {
-            waitingOnSubagent = true;
-            break;
-          }
-          if (i < lines.length - 2 && line.includes('"stop_reason":"end_turn"')) {
-            break;
-          }
-        }
-      }
-    } catch {
-      // Ignore transcript read errors
-    }
-  }
-
-  if (!waitingOnSubagent) {
+  if (!isWaitingOnSubagent()) {
     block(
       'Logos channel is active (estado=' +
         estado +
