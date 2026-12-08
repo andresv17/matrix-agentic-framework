@@ -80,7 +80,11 @@ const isWaitingOnSubagent = () => {
     const lines = transcript.trim().split('\n');
     for (let i = lines.length - 1; i >= 0 && i >= lines.length - 40; i--) {
       const line = lines[i];
-      if (line.includes('Async agent launched successfully') || line.includes('"name":"Agent"')) {
+      if (
+        line.includes('Async agent launched successfully') ||
+        line.includes('"name":"Agent"') ||
+        line.includes('other background work is still running')
+      ) {
         return true;
       }
       if (i < lines.length - 2 && line.includes('"stop_reason":"end_turn"')) {
