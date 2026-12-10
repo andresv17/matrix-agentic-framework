@@ -35,7 +35,6 @@ if (existsSync(logosPath)) {
 }
 
 const estado = String(logos.estado || '').toUpperCase();
-const logosActive = ['IN_PROGRESS', 'EN_PROGRESO'].includes(estado);
 const turno = String(logos.turno || '').toLowerCase();
 const lastMsg = String(input.last_assistant_message || '');
 const plainMsg = lastMsg.replace(/[*_`]/g, '');
@@ -45,16 +44,38 @@ const fromMatch = lastMsg.match(/FROM:\s*([^\n]+)/i);
 if (fromMatch && !/morpheus/i.test(fromMatch[1])) {
   process.exit(0);
 }
+let transcriptText = '';
 if (input.transcript_path && existsSync(input.transcript_path)) {
   try {
-    const transcript = readFileSync(input.transcript_path, 'utf8');
-    if (!/skills[\\/]morpheus/i.test(transcript)) {
+    transcriptText = readFileSync(input.transcript_path, 'utf8');
+    if (!/skills[\\/]morpheus/i.test(transcriptText)) {
       process.exit(0);
     }
   } catch {
     // If transcript cannot be read, fall back to FROM check above
   }
 }
+
+// Logos mode applies ONLY if logos.json is IN_PROGRESS AND this session actually activated Logos
+// (via a user turn or a Bash tool call to logos.py — ignoring SKILL.md boilerplate).
+let sessionActivatedLogos = !transcriptText;
+if (transcriptText) {
+  for (const line of transcriptText.split('\n')) {
+    if (/"name"\s*:\s*"Bash"[^}]*logos\.py/.test(line)) {
+      sessionActivatedLogos = true;
+      break;
+    }
+    if (
+      line.includes('"type":"user"') &&
+      !line.includes('Base directory for this skill:') &&
+      /(enciende la logos|turn on the logos|activate logos|inicia autom[aá]tico|modo autom[aá]tico)/i.test(line)
+    ) {
+      sessionActivatedLogos = true;
+      break;
+    }
+  }
+}
+const logosActive = ['IN_PROGRESS', 'EN_PROGRESO'].includes(estado) && sessionActivatedLogos;
 
 const block = (reason) => {
   process.stdout.write(JSON.stringify({ decision: 'block', reason }));
